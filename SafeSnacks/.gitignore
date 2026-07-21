@@ -1,0 +1,23 @@
+# Sensitive keys & config
+config.py
+.env
+
+# Dependencies (optional to ignore, but good if virtual environments are inside)
+venv/
+env/
+.venv/
+
+# Python compiled bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyInstaller / Executable build artifacts
+build/
+dist/
+*.spec
+
+# IDE & Editor settings
+.vscode/
+.idea/
+*.swp
