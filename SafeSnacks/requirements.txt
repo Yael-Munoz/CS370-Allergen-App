@@ -2,3 +2,5 @@ PySide6
 pymongo
 dnspython
 bcrypt
+certifi
+google-genai

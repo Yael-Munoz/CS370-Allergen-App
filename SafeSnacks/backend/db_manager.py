@@ -1,4 +1,5 @@
 import bcrypt
+import certifi
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 import config
@@ -6,7 +7,7 @@ import config
 class DatabaseManager:
     def __init__(self):
         try:
-            self.client = MongoClient(config.MONGO_URI)
+            self.client = MongoClient(config.MONGO_URI, tlsCAFile=certifi.where())
             self.db = self.client[config.DB_NAME]
             self.users = self.db["users"]
             # Ensure unique usernames in database

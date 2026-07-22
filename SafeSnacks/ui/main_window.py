@@ -1,10 +1,11 @@
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QLabel, QVBoxLayout, 
-    QPushButton, QLineEdit, QTextEdit, QCheckBox, QStackedWidget, 
+    QMainWindow, QWidget, QLabel, QVBoxLayout,
+    QPushButton, QLineEdit, QTextEdit, QCheckBox, QStackedWidget,
     QGridLayout, QGroupBox, QMessageBox
 )
 from PySide6.QtCore import Qt
 from backend.db_manager import DatabaseManager
+from backend.allergen_scanner import scan_ingredients
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
 
         scan_btn = QPushButton("Scan Ingredients")
         scan_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px;")
-        scan_btn.clicked.connect(self.mock_scan)
+        scan_btn.clicked.connect(self.handle_scan)
         layout.addWidget(scan_btn)
 
         layout.addWidget(QLabel("Analysis Results:"))
@@ -162,20 +163,32 @@ class MainWindow(QMainWindow):
             self.db.save_allergies(self.current_user, selected)
         self.stacked_widget.setCurrentIndex(2)
 
-    def mock_scan(self):
+    def handle_scan(self):
         text = self.ingredient_input.toPlainText()
-        if not text:
+        if not text.strip():
             self.results_output.setText("Please enter ingredients to scan.")
             return
 
         active_allergens = [name for name, cb in self.allergen_boxes.items() if cb.isChecked()]
-        found_warnings = []
+        if not active_allergens:
+            self.results_output.setText("Select at least one allergy on the previous screen first.")
+            return
 
-        for allergen in active_allergens:
-            if allergen.lower() in text.lower():
-                found_warnings.append(f"FLAG: Detected '{allergen}' matching your allergy profile.")
+        try:
+            flagged = scan_ingredients(text, active_allergens)
+        except Exception as e:
+            self.results_output.setText(f"Scan failed: {e}")
+            return
 
-        if found_warnings:
-            self.results_output.setText("\n".join(found_warnings))
-        else:
+        if not flagged:
             self.results_output.setText("Safe: No selected allergens detected in the provided text.")
+            return
+
+        lines = []
+        for item in flagged:
+            lines.append(
+                f"FLAG: '{item['ingredient']}' matches {item['matched_allergen']}\n"
+                f"  Why: {item['explanation']}\n"
+                f"  Alternative: {item['alternative']}\n"
+            )
+        self.results_output.setText("\n".join(lines))
