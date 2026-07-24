@@ -1,5 +1,6 @@
 import bcrypt
 import certifi
+from datetime import datetime, timezone
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 import config
@@ -10,7 +11,6 @@ class DatabaseManager:
             self.client = MongoClient(config.MONGO_URI, tlsCAFile=certifi.where())
             self.db = self.client[config.DB_NAME]
             self.users = self.db["users"]
-            # Ensure unique usernames in database
             self.users.create_index("username", unique=True)
         except ConnectionFailure as e:
             print(f"Database connection error: {e}")
@@ -22,7 +22,8 @@ class DatabaseManager:
         user_doc = {
             "username": username.strip().lower(),
             "password": hashed_password,
-            "allergies": []
+            "allergies": [],
+            "history": []
         }
 
         try:
@@ -53,3 +54,30 @@ class DatabaseManager:
         except Exception as e:
             print(f"Error saving allergies: {e}")
             return False
+
+    def save_scan(self, username, input_text, scan_results):
+        try:
+            scan_entry = {
+                "input_text": input_text,
+                "results": scan_results,
+                "timestamp": datetime.now(timezone.utc).strftime("%b %d, %H:%M")
+            }
+            # Save scan and keep the most recent 20 entries
+            self.users.update_one(
+                {"username": username.strip().lower()},
+                {"$push": {"history": {"$each": [scan_entry], "$position": 0, "$slice": 20}}}
+            )
+            return True
+        except Exception as e:
+            print(f"Error saving scan: {e}")
+            return False
+
+    def get_user_history(self, username):
+        try:
+            user = self.users.find_one({"username": username.strip().lower()}, {"history": 1})
+            if user and "history" in user:
+                return user["history"]
+            return []
+        except Exception as e:
+            print(f"Error retrieving history: {e}")
+            return []
