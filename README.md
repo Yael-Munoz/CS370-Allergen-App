@@ -1,6 +1,7 @@
 # CS370-Allergen-App
 
-GITHUB REPO LINK: [SafeSnacks App]([https://github.com/Yael-Munoz/CS370-Allergen-App](https://github.com/Yael-Munoz/CS370-Allergen-App/tree/main/SafeSnacks))
+GITHUB REPO LINK: [SafeSnacks App](https://github.com/Yael-Munoz/CS370-Allergen-App/tree/main/SafeSnacks)
+
 
 SafeSnacks
 
