@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import (
-    QMainWindow, QWidget, QLabel, QVBoxLayout,
+    QMainWindow, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QPushButton, QLineEdit, QTextEdit, QCheckBox, QStackedWidget,
-    QGridLayout, QGroupBox, QMessageBox
+    QGridLayout, QGroupBox, QMessageBox, QListWidget, QListWidgetItem, QSplitter
 )
 from PySide6.QtCore import Qt
 from backend.db_manager import DatabaseManager
@@ -12,12 +12,11 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("SafeSnacks")
-        self.setMinimumSize(800, 600)
+        self.setMinimumSize(900, 650)
 
-        # Initialize Database Manager & Active User tracker
         self.db = DatabaseManager()
         self.current_user = None
-
+        self.history_records = []
         self.is_login_mode = True
 
         self.stacked_widget = QStackedWidget()
@@ -94,28 +93,87 @@ class MainWindow(QMainWindow):
 
     def build_recipe_screen(self):
         widget = QWidget()
-        layout = QVBoxLayout(widget)
+        main_layout = QVBoxLayout(widget)
+
+        header_layout = QHBoxLayout()
+
+        self.user_label = QLabel("Logged in as: -")
+        self.user_label.setStyleSheet("font-size: 14px; font-weight: bold; color: #2E7D32;")
+        header_layout.addWidget(self.user_label)
+
+        header_layout.addStretch()
+
+        edit_allergies_btn = QPushButton("Edit Allergies")
+        edit_allergies_btn.setStyleSheet("padding: 6px 12px; font-weight: bold;")
+        edit_allergies_btn.clicked.connect(self.go_to_profile)
+        header_layout.addWidget(edit_allergies_btn)
+
+        logout_btn = QPushButton("Log Out")
+        logout_btn.setStyleSheet("padding: 6px 12px;")
+        logout_btn.clicked.connect(self.handle_logout)
+        header_layout.addWidget(logout_btn)
+
+        main_layout.addLayout(header_layout)
 
         title = QLabel("Recipe & Ingredient Scanner")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
-        layout.addWidget(title)
+        main_layout.addWidget(title)
 
-        layout.addWidget(QLabel("Paste Ingredients Here:"))
+        splitter = QSplitter(Qt.Horizontal)
+
+        history_widget = QWidget()
+        history_layout = QVBoxLayout(history_widget)
+        history_layout.setContentsMargins(0, 0, 10, 0)
+
+        history_label = QLabel("Previous Scans:")
+        history_label.setStyleSheet("font-size: 14px; font-weight: bold;")
+        history_layout.addWidget(history_label)
+
+        self.history_list = QListWidget()
+        self.history_list.itemClicked.connect(self.on_history_item_clicked)
+        history_layout.addWidget(self.history_list)
+
+        splitter.addWidget(history_widget)
+
+        scanner_widget = QWidget()
+        scanner_layout = QVBoxLayout(scanner_widget)
+        scanner_layout.setContentsMargins(10, 0, 0, 0)
+
+        scanner_layout.addWidget(QLabel("Paste Ingredients or Dish Name Here:"))
         self.ingredient_input = QTextEdit()
-        self.ingredient_input.setPlaceholderText("e.g. Flour, Peanut Butter, Milk, Sugar...")
-        layout.addWidget(self.ingredient_input)
+        self.ingredient_input.setPlaceholderText("e.g. Pad Thai with peanuts, eggs, and shrimp...")
+        scanner_layout.addWidget(self.ingredient_input)
 
         scan_btn = QPushButton("Scan Ingredients")
-        scan_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px;")
+        scan_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px; font-weight: bold;")
         scan_btn.clicked.connect(self.handle_scan)
-        layout.addWidget(scan_btn)
+        scanner_layout.addWidget(scan_btn)
 
-        layout.addWidget(QLabel("Analysis Results:"))
+        scanner_layout.addWidget(QLabel("Analysis Results:"))
         self.results_output = QTextEdit()
         self.results_output.setReadOnly(True)
-        layout.addWidget(self.results_output)
+        scanner_layout.addWidget(self.results_output)
 
+        splitter.addWidget(scanner_widget)
+        splitter.setSizes([260, 640])
+
+        main_layout.addWidget(splitter)
         return widget
+
+    def go_to_profile(self):
+        self.stacked_widget.setCurrentIndex(1)
+
+    def handle_logout(self):
+        self.current_user = None
+        self.user_input.clear()
+        self.pass_input.clear()
+        self.ingredient_input.clear()
+        self.results_output.clear()
+        self.history_list.clear()
+        self.history_records = []
+        for cb in self.allergen_boxes.values():
+            cb.setChecked(False)
+        self.stacked_widget.setCurrentIndex(0)
 
     def toggle_auth_mode(self):
         self.is_login_mode = not self.is_login_mode
@@ -140,11 +198,12 @@ class MainWindow(QMainWindow):
             success, msg, user_data = self.db.authenticate_user(username, password)
             if success:
                 self.current_user = username
-                # Check stored checkboxes for user
+                self.user_label.setText(f"Logged in as: {self.current_user}")
                 saved_allergies = user_data.get("allergies", [])
                 for name, cb in self.allergen_boxes.items():
                     cb.setChecked(name in saved_allergies)
-                
+
+                self.load_history()
                 self.stacked_widget.setCurrentIndex(1)
             else:
                 QMessageBox.warning(self, "Login Failed", msg)
@@ -152,7 +211,9 @@ class MainWindow(QMainWindow):
             success, msg = self.db.create_user(username, password)
             if success:
                 self.current_user = username
+                self.user_label.setText(f"Logged in as: {self.current_user}")
                 QMessageBox.information(self, "Success", "Account created! Please select your allergies.")
+                self.load_history()
                 self.stacked_widget.setCurrentIndex(1)
             else:
                 QMessageBox.warning(self, "Registration Failed", msg)
@@ -161,7 +222,31 @@ class MainWindow(QMainWindow):
         if self.current_user:
             selected = [name for name, cb in self.allergen_boxes.items() if cb.isChecked()]
             self.db.save_allergies(self.current_user, selected)
+        self.load_history()
         self.stacked_widget.setCurrentIndex(2)
+
+    def load_history(self):
+        if not self.current_user:
+            return
+        self.history_list.clear()
+        self.history_records = self.db.get_user_history(self.current_user)
+
+        for record in self.history_records:
+            snippet = record.get("input_text", "").replace("\n", " ")
+            if len(snippet) > 28:
+                snippet = snippet[:25] + "..."
+            time_str = record.get("timestamp", "")
+            display_text = f"[{time_str}] {snippet}" if time_str else snippet
+            
+            item = QListWidgetItem(display_text)
+            self.history_list.addItem(item)
+
+    def on_history_item_clicked(self, item):
+        row = self.history_list.row(item)
+        if 0 <= row < len(self.history_records):
+            record = self.history_records[row]
+            self.ingredient_input.setText(record.get("input_text", ""))
+            self.display_scan_results(record.get("results", []))
 
     def handle_scan(self):
         text = self.ingredient_input.toPlainText()
@@ -180,15 +265,22 @@ class MainWindow(QMainWindow):
             self.results_output.setText(f"Scan failed: {e}")
             return
 
-        if not flagged:
+        self.display_scan_results(flagged)
+
+        if self.current_user:
+            self.db.save_scan(self.current_user, text, flagged)
+            self.load_history()
+
+    def display_scan_results(self, flagged_items):
+        if not flagged_items:
             self.results_output.setText("Safe: No selected allergens detected in the provided text.")
             return
 
         lines = []
-        for item in flagged:
+        for item in flagged_items:
             lines.append(
-                f"FLAG: '{item['ingredient']}' matches {item['matched_allergen']}\n"
-                f"  Why: {item['explanation']}\n"
-                f"  Alternative: {item['alternative']}\n"
+                f"FLAG: '{item.get('ingredient', '')}' matches {item.get('matched_allergen', '')}\n"
+                f"  Why: {item.get('explanation', '')}\n"
+                f"  Alternative: {item.get('alternative', '')}\n"
             )
         self.results_output.setText("\n".join(lines))
