@@ -1,11 +1,13 @@
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QPushButton, QLineEdit, QTextEdit, QCheckBox, QStackedWidget,
-    QGridLayout, QGroupBox, QMessageBox, QListWidget, QListWidgetItem, QSplitter
+    QGridLayout, QGroupBox, QMessageBox, QListWidget, QListWidgetItem, QSplitter,
+    QSpinBox
 )
 from PySide6.QtCore import Qt
 from backend.db_manager import DatabaseManager
 from backend.allergen_scanner import scan_ingredients
+from backend.recipe_scaler import scale_recipe
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -154,6 +156,31 @@ class MainWindow(QMainWindow):
         self.results_output.setReadOnly(True)
         scanner_layout.addWidget(self.results_output)
 
+        scale_row = QHBoxLayout()
+        scale_row.addWidget(QLabel("Original Servings:"))
+        self.original_servings_input = QSpinBox()
+        self.original_servings_input.setRange(1, 100)
+        self.original_servings_input.setValue(4)
+        scale_row.addWidget(self.original_servings_input)
+
+        scale_row.addWidget(QLabel("Scale To:"))
+        self.target_servings_input = QSpinBox()
+        self.target_servings_input.setRange(1, 100)
+        self.target_servings_input.setValue(4)
+        scale_row.addWidget(self.target_servings_input)
+
+        scale_btn = QPushButton("Scale Recipe")
+        scale_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px; font-weight: bold;")
+        scale_btn.clicked.connect(self.handle_scale)
+        scale_row.addWidget(scale_btn)
+
+        scanner_layout.addLayout(scale_row)
+
+        scanner_layout.addWidget(QLabel("Scaled Recipe:"))
+        self.scaled_output = QTextEdit()
+        self.scaled_output.setReadOnly(True)
+        scanner_layout.addWidget(self.scaled_output)
+
         splitter.addWidget(scanner_widget)
         splitter.setSizes([260, 640])
 
@@ -169,6 +196,7 @@ class MainWindow(QMainWindow):
         self.pass_input.clear()
         self.ingredient_input.clear()
         self.results_output.clear()
+        self.scaled_output.clear()
         self.history_list.clear()
         self.history_records = []
         for cb in self.allergen_boxes.values():
@@ -270,6 +298,27 @@ class MainWindow(QMainWindow):
         if self.current_user:
             self.db.save_scan(self.current_user, text, flagged)
             self.load_history()
+
+    def handle_scale(self):
+        text = self.ingredient_input.toPlainText()
+        if not text.strip():
+            self.scaled_output.setText("Please enter a recipe to scale.")
+            return
+
+        original_servings = self.original_servings_input.value()
+        target_servings = self.target_servings_input.value()
+
+        try:
+            scaled_lines = scale_recipe(text, original_servings, target_servings)
+        except Exception as e:
+            self.scaled_output.setText(f"Scaling failed: {e}")
+            return
+
+        if not scaled_lines:
+            self.scaled_output.setText("Could not scale this recipe.")
+            return
+
+        self.scaled_output.setText("\n".join(scaled_lines))
 
     def display_scan_results(self, flagged_items):
         if not flagged_items:
