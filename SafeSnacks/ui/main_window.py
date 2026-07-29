@@ -2,12 +2,12 @@ from PySide6.QtWidgets import (
     QMainWindow, QWidget, QLabel, QVBoxLayout, QHBoxLayout,
     QPushButton, QLineEdit, QTextEdit, QCheckBox, QStackedWidget,
     QGridLayout, QGroupBox, QMessageBox, QListWidget, QListWidgetItem, QSplitter,
-    QSpinBox
+    QSpinBox, QComboBox
 )
 from PySide6.QtCore import Qt
 from backend.db_manager import DatabaseManager
 from backend.allergen_scanner import scan_ingredients
-from backend.recipe_scaler import scale_recipe
+from backend.recipe_scaler import scale_recipe, convert_measurements
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -181,6 +181,24 @@ class MainWindow(QMainWindow):
         self.scaled_output.setReadOnly(True)
         scanner_layout.addWidget(self.scaled_output)
 
+        convert_row = QHBoxLayout()
+        convert_row.addWidget(QLabel("Convert To:"))
+        self.unit_system_input = QComboBox()
+        self.unit_system_input.addItems(["Metric", "US Customary"])
+        convert_row.addWidget(self.unit_system_input)
+
+        convert_btn = QPushButton("Convert Units")
+        convert_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px; font-weight: bold;")
+        convert_btn.clicked.connect(self.handle_convert)
+        convert_row.addWidget(convert_btn)
+
+        scanner_layout.addLayout(convert_row)
+
+        scanner_layout.addWidget(QLabel("Converted Recipe:"))
+        self.converted_output = QTextEdit()
+        self.converted_output.setReadOnly(True)
+        scanner_layout.addWidget(self.converted_output)
+
         splitter.addWidget(scanner_widget)
         splitter.setSizes([260, 640])
 
@@ -197,6 +215,7 @@ class MainWindow(QMainWindow):
         self.ingredient_input.clear()
         self.results_output.clear()
         self.scaled_output.clear()
+        self.converted_output.clear()
         self.history_list.clear()
         self.history_records = []
         for cb in self.allergen_boxes.values():
@@ -319,6 +338,26 @@ class MainWindow(QMainWindow):
             return
 
         self.scaled_output.setText("\n".join(scaled_lines))
+
+    def handle_convert(self):
+        text = self.ingredient_input.toPlainText()
+        if not text.strip():
+            self.converted_output.setText("Please enter a recipe to convert.")
+            return
+
+        target_system = self.unit_system_input.currentText()
+
+        try:
+            converted_lines = convert_measurements(text, target_system)
+        except Exception as e:
+            self.converted_output.setText(f"Conversion failed: {e}")
+            return
+
+        if not converted_lines:
+            self.converted_output.setText("Could not convert this recipe.")
+            return
+
+        self.converted_output.setText("\n".join(converted_lines))
 
     def display_scan_results(self, flagged_items):
         if not flagged_items:
