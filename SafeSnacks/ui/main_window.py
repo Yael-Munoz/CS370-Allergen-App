@@ -6,8 +6,10 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 from backend.db_manager import DatabaseManager
-from backend.allergen_scanner import scan_ingredients
-from backend.recipe_scaler import scale_recipe, convert_measurements
+from backend.allergen_scanner import AllergenScanner
+from backend.recipe_scaler import RecipeScaler
+from backend.models import User, AllergyProfile
+from backend.Recipe import Recipe
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -17,7 +19,10 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(900, 650)
 
         self.db = DatabaseManager()
+        self.scanner = AllergenScanner()
+        self.scaler = RecipeScaler()
         self.current_user = None
+        self.current_recipe = None
         self.history_records = []
         self.is_login_mode = True
 
@@ -210,6 +215,7 @@ class MainWindow(QMainWindow):
 
     def handle_logout(self):
         self.current_user = None
+        self.current_recipe = None
         self.user_input.clear()
         self.pass_input.clear()
         self.ingredient_input.clear()
@@ -242,11 +248,11 @@ class MainWindow(QMainWindow):
             return
 
         if self.is_login_mode:
-            success, msg, user_data = self.db.authenticate_user(username, password)
+            success, msg, user = User.login(self.db, username, password)
             if success:
-                self.current_user = username
-                self.user_label.setText(f"Logged in as: {self.current_user}")
-                saved_allergies = user_data.get("allergies", [])
+                self.current_user = user
+                self.user_label.setText(f"Logged in as: {self.current_user.username}")
+                saved_allergies = self.current_user.allergy_profile.get_active_allergens()
                 for name, cb in self.allergen_boxes.items():
                     cb.setChecked(name in saved_allergies)
 
@@ -255,10 +261,10 @@ class MainWindow(QMainWindow):
             else:
                 QMessageBox.warning(self, "Login Failed", msg)
         else:
-            success, msg = self.db.create_user(username, password)
+            success, msg, user = User.register(self.db, username, password)
             if success:
-                self.current_user = username
-                self.user_label.setText(f"Logged in as: {self.current_user}")
+                self.current_user = user
+                self.user_label.setText(f"Logged in as: {self.current_user.username}")
                 QMessageBox.information(self, "Success", "Account created! Please select your allergies.")
                 self.load_history()
                 self.stacked_widget.setCurrentIndex(1)
@@ -268,7 +274,8 @@ class MainWindow(QMainWindow):
     def save_and_go_to_recipe(self):
         if self.current_user:
             selected = [name for name, cb in self.allergen_boxes.items() if cb.isChecked()]
-            self.db.save_allergies(self.current_user, selected)
+            self.current_user.allergy_profile = AllergyProfile(selected)
+            self.current_user.update_allergies(self.db)
         self.load_history()
         self.stacked_widget.setCurrentIndex(2)
 
@@ -276,15 +283,15 @@ class MainWindow(QMainWindow):
         if not self.current_user:
             return
         self.history_list.clear()
-        self.history_records = self.db.get_user_history(self.current_user)
+        self.history_records = self.db.get_user_history(self.current_user.username)
 
         for record in self.history_records:
-            snippet = record.get("input_text", "").replace("\n", " ")
+            snippet = record.get_input_text().replace("\n", " ")
             if len(snippet) > 28:
                 snippet = snippet[:25] + "..."
-            time_str = record.get("timestamp", "")
+            time_str = record.get_timestamp()
             display_text = f"[{time_str}] {snippet}" if time_str else snippet
-            
+
             item = QListWidgetItem(display_text)
             self.history_list.addItem(item)
 
@@ -292,8 +299,8 @@ class MainWindow(QMainWindow):
         row = self.history_list.row(item)
         if 0 <= row < len(self.history_records):
             record = self.history_records[row]
-            self.ingredient_input.setText(record.get("input_text", ""))
-            self.display_scan_results(record.get("results", []))
+            self.ingredient_input.setText(record.get_input_text())
+            self.display_scan_results(record.get_results())
 
     def handle_scan(self):
         text = self.ingredient_input.toPlainText()
@@ -307,7 +314,7 @@ class MainWindow(QMainWindow):
             return
 
         try:
-            flagged = scan_ingredients(text, active_allergens)
+            flagged = self.scanner.scan_ingredients(text, active_allergens)
         except Exception as e:
             self.results_output.setText(f"Scan failed: {e}")
             return
@@ -315,7 +322,7 @@ class MainWindow(QMainWindow):
         self.display_scan_results(flagged)
 
         if self.current_user:
-            self.db.save_scan(self.current_user, text, flagged)
+            self.db.save_scan(self.current_user.username, text, flagged)
             self.load_history()
 
     def handle_scale(self):
@@ -326,9 +333,11 @@ class MainWindow(QMainWindow):
 
         original_servings = self.original_servings_input.value()
         target_servings = self.target_servings_input.value()
+        active_allergens = [name for name, cb in self.allergen_boxes.items() if cb.isChecked()]
+        self.current_recipe = Recipe(text, original_servings, target_servings)
 
         try:
-            scaled_lines = scale_recipe(text, original_servings, target_servings)
+            scaled_lines = self.scaler.scale_recipe(text, original_servings, target_servings, active_allergens)
         except Exception as e:
             self.scaled_output.setText(f"Scaling failed: {e}")
             return
@@ -348,7 +357,7 @@ class MainWindow(QMainWindow):
         target_system = self.unit_system_input.currentText()
 
         try:
-            converted_lines = convert_measurements(text, target_system)
+            converted_lines = self.scaler.convert_measurements(text, target_system)
         except Exception as e:
             self.converted_output.setText(f"Conversion failed: {e}")
             return
@@ -367,8 +376,8 @@ class MainWindow(QMainWindow):
         lines = []
         for item in flagged_items:
             lines.append(
-                f"FLAG: '{item.get('ingredient', '')}' matches {item.get('matched_allergen', '')}\n"
-                f"  Why: {item.get('explanation', '')}\n"
-                f"  Alternative: {item.get('alternative', '')}\n"
+                f"FLAG: '{item.get_ingredient()}' matches {item.get_matched_allergen()}\n"
+                f"  Why: {item.get_explanation()}\n"
+                f"  Alternative: {item.get_alternative()}\n"
             )
         self.results_output.setText("\n".join(lines))
