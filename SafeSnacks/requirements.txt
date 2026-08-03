@@ -4,5 +4,3 @@ dnspython
 bcrypt
 certifi
 google-genai
-pytest
-pytest-html
