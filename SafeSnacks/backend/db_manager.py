@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 import config
+from backend.models import ScanHistoryEntry
 
 class DatabaseManager:
     def __init__(self):
@@ -59,7 +60,7 @@ class DatabaseManager:
         try:
             scan_entry = {
                 "input_text": input_text,
-                "results": scan_results,
+                "results": [result.to_dict() for result in scan_results],
                 "timestamp": datetime.now(timezone.utc).strftime("%b %d, %H:%M")
             }
             # Save scan and keep the most recent 20 entries
@@ -76,7 +77,7 @@ class DatabaseManager:
         try:
             user = self.users.find_one({"username": username.strip().lower()}, {"history": 1})
             if user and "history" in user:
-                return user["history"]
+                return [ScanHistoryEntry.from_dict(entry) for entry in user["history"]]
             return []
         except Exception as e:
             print(f"Error retrieving history: {e}")
