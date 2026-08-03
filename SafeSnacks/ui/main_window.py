@@ -151,6 +151,33 @@ class MainWindow(QMainWindow):
         self.ingredient_input.setPlaceholderText("e.g. Pad Thai with peanuts, eggs, and shrimp...")
         scanner_layout.addWidget(self.ingredient_input)
 
+        modify_group = QGroupBox("Modify Ingredients")
+        modify_layout = QVBoxLayout(modify_group)
+
+        load_ingredients_btn = QPushButton("Load Ingredients from Text")
+        load_ingredients_btn.clicked.connect(self.handle_load_ingredients)
+        modify_layout.addWidget(load_ingredients_btn)
+
+        self.ingredient_list_widget = QListWidget()
+        self.ingredient_list_widget.setSelectionMode(QListWidget.ExtendedSelection)
+        modify_layout.addWidget(self.ingredient_list_widget)
+
+        add_ingredient_row = QHBoxLayout()
+        self.new_ingredient_input = QLineEdit()
+        self.new_ingredient_input.setPlaceholderText("e.g. 2 cups almond milk")
+        add_ingredient_row.addWidget(self.new_ingredient_input)
+
+        add_ingredient_btn = QPushButton("Add Ingredient")
+        add_ingredient_btn.clicked.connect(self.handle_add_ingredient)
+        add_ingredient_row.addWidget(add_ingredient_btn)
+        modify_layout.addLayout(add_ingredient_row)
+
+        remove_ingredient_btn = QPushButton("Remove Selected")
+        remove_ingredient_btn.clicked.connect(self.handle_remove_ingredient)
+        modify_layout.addWidget(remove_ingredient_btn)
+
+        scanner_layout.addWidget(modify_group)
+
         scan_btn = QPushButton("Scan Ingredients")
         scan_btn.setStyleSheet("background-color: #2E7D32; color: white; padding: 10px; font-weight: bold;")
         scan_btn.clicked.connect(self.handle_scan)
@@ -222,6 +249,8 @@ class MainWindow(QMainWindow):
         self.results_output.clear()
         self.scaled_output.clear()
         self.converted_output.clear()
+        self.ingredient_list_widget.clear()
+        self.new_ingredient_input.clear()
         self.history_list.clear()
         self.history_records = []
         for cb in self.allergen_boxes.values():
@@ -278,6 +307,55 @@ class MainWindow(QMainWindow):
             self.current_user.update_allergies(self.db)
         self.load_history()
         self.stacked_widget.setCurrentIndex(2)
+
+    def handle_load_ingredients(self):
+        text = self.ingredient_input.toPlainText()
+        if not text.strip():
+            QMessageBox.warning(self, "Input Error", "Please enter a recipe or ingredient list first.")
+            return
+
+        self.current_recipe = Recipe(
+            text, self.original_servings_input.value(), self.target_servings_input.value()
+        )
+        self.refresh_ingredient_list()
+
+    def refresh_ingredient_list(self):
+        self.ingredient_list_widget.clear()
+        if not self.current_recipe:
+            return
+        for ingredient in self.current_recipe.get_ingredients():
+            self.ingredient_list_widget.addItem(ingredient)
+
+    def handle_add_ingredient(self):
+        new_ingredient = self.new_ingredient_input.text().strip()
+        if not new_ingredient:
+            return
+
+        if not self.current_recipe:
+            self.current_recipe = Recipe(
+                self.ingredient_input.toPlainText(),
+                self.original_servings_input.value(),
+                self.target_servings_input.value(),
+            )
+
+        self.current_recipe.add_ingredient(new_ingredient)
+        self.ingredient_input.setPlainText(self.current_recipe.get_ingredient_text())
+        self.new_ingredient_input.clear()
+        self.refresh_ingredient_list()
+
+    def handle_remove_ingredient(self):
+        if not self.current_recipe:
+            return
+
+        selected_items = self.ingredient_list_widget.selectedItems()
+        if not selected_items:
+            return
+
+        for item in selected_items:
+            self.current_recipe.remove_ingredient(item.text())
+
+        self.ingredient_input.setPlainText(self.current_recipe.get_ingredient_text())
+        self.refresh_ingredient_list()
 
     def load_history(self):
         if not self.current_user:
