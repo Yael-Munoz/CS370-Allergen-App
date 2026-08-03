@@ -21,3 +21,7 @@ dist/
 .vscode/
 .idea/
 *.swp
+
+# Generated test reports
+test-reports/
+.pytest_cache/
