@@ -1,27 +1,14 @@
 class Recipe:
-    def __init__(self):
-        self.ingredients = []
+    def __init__(self, ingredient_text, original_servings, target_servings):
+        self._ingredient_text = ingredient_text
+        self._original_servings = original_servings
+        self._target_servings = target_servings
 
-    def enter_recipe(self):
-        print("Paste your recipe ingredients below.")
-        print("Type 'done' when you are finished.\n")
+    def get_ingredient_text(self):
+        return self._ingredient_text
 
-        while True:
-            ingredient = input("> ")
+    def get_original_servings(self):
+        return self._original_servings
 
-            if ingredient.lower() == "done":
-                break
-
-            self.ingredients.append(ingredient)
-
-    def display_recipe(self):
-        print("\nRecipe Ingredients:")
-        for ingredient in self.ingredients:
-            print("-", ingredient)
-
-
-# Example Usage
-recipe = Recipe()
-
-recipe.enter_recipe()
-recipe.display_recipe()
+    def get_target_servings(self):
+        return self._target_servings
