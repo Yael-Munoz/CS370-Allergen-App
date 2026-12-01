@@ -1,3 +1,17 @@
+## 🎥 Project Demonstration
+
+A walkthrough of SafeSnacks, a collaborative software
+engineering project demonstrating personalized allergen
+preferences, AI-powered recipe analysis, ingredient
+alternatives, and scan history using Google's Gemini API.
+
+**Disclaimer:** SafeSnacks is an educational project
+and cannot guarantee that food is allergen-free.
+
+
+https://github.com/user-attachments/assets/442a6615-dd55-434b-aaba-9632796ea706
+
+
 # SafeSnacks
 
 **Team Name:** SafeSnacks / CS 370 Team 1
